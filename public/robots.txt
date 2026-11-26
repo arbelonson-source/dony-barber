@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://arbelonson-source.github.io/dony-barber/sitemap.xml

@@ -122,8 +122,17 @@ export function initPointer() {
     });
     b.addEventListener('pointerleave', () => gsap.to(b, { x: 0, y: 0, duration: 0.8, ease: 'elastic.out(1, 0.4)' }));
   });
+  // preview size is fixed by CSS; read it once (and on resize) — never inside the frame loop,
+  // where a layout read after the other modules' style writes would force a full layout every frame
+  let pw = prev.offsetWidth;
+  let ph = prev.offsetHeight;
+  addEventListener('resize', () => { pw = prev.offsetWidth; ph = prev.offsetHeight; }, { passive: true });
+  let idle = 0;
   return {
     update(dt) {
+      const still = Math.abs(m.x - r.x) < 0.1 && Math.abs(m.y - r.y) < 0.1 && Math.abs(m.x - pv.x) < 0.1 && Math.abs(m.y - pv.y) < 0.1;
+      if (still && ++idle > 2) return; // pointer at rest: no style writes at all
+      if (!still) idle = 0;
       const k = 1 - Math.exp(-dt * 14);
       r.x += (m.x - r.x) * k;
       r.y += (m.y - r.y) * k;
@@ -134,7 +143,7 @@ export function initPointer() {
       pv.x += dx * k2;
       pv.y += (m.y - pv.y) * k2;
       pv.rot += (clamp(dx * 0.08, -12, 12) - pv.rot) * k2;
-      prev.style.transform = `translate3d(${pv.x - prev.offsetWidth / 2}px, ${pv.y - prev.offsetHeight / 2}px, 0) rotate(${pv.rot}deg)`;
+      prev.style.transform = `translate3d(${(pv.x - pw / 2).toFixed(1)}px,${(pv.y - ph / 2).toFixed(1)}px,0) rotate(${pv.rot.toFixed(2)}deg)`;
     },
   };
 }

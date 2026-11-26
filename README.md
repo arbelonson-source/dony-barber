@@ -33,7 +33,10 @@ Key techniques:
 - **Scroll video:** frames are kept as compressed blobs; only a window around the playhead is decoded (`createImageBitmap`, off the main thread) and released behind it, so memory stays bounded. Neighbouring frames are blended for smooth sub-frame scrubbing. On high tier each frame is uploaded to the GPU once and drawn as a quad (`src/herogl.js`).
 - **Cuts:** pure transforms — each paper piece is an overflow window sliding one way while its content slides the other; no `clip-path`/`filter` animation, nothing repaints.
 - **3D scissors:** lazy-loaded after the intro (Three.js is a separate chunk), staged init in idle time, shaders precompiled, render-on-demand, and the canvas is only as big as needed (a small box around the scissors; full-screen only while hair is falling; `display:none` when hidden).
-- Inline style writes are cached (`src/css.js`); off-screen sections do no work.
+- Inline style writes are cached (`src/css.js`); off-screen sections do no work; nothing reads layout inside the frame loop.
+- Loading is two-phase: the intro waits only for the opening frames + a coarse skeleton; the rest of the video, then the 3D, stream in after the reveal. Startup JS is split into short tasks; decorative textures are generated at idle time; the outline words are SVG (no font-swap layout shift).
+
+Lighthouse (mobile, slow-4G + 4× CPU emulation, no GPU): Accessibility / Best practices / SEO 100, CLS 0, LCP ≈ 4 s, performance ≈ 80 when its own injected script doesn't add blocking time.
 
 QA overrides: `?q=low|mid|high`, `?fs=640|1080`, `?gl=0|1`. Benchmarks: `scripts/perf.mjs` (CPU-throttled wheel-scroll frame stats), `scripts/trace.mjs`.
 

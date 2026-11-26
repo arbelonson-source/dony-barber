@@ -18,10 +18,15 @@ import { css } from './css.js';
 import { buildStyles, buildWork, initPointer, makeNoise, makeGrainBg, Work, Fade, Scrolly, splitLines } from './ui.js';
 
 const root = document.documentElement;
+// startup runs as several short tasks instead of one long one (keeps slow phones responsive)
+const yieldTask = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+document.fonts.ready.then(() => root.classList.add('fonts-ready'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const isMobile = () => window.innerWidth <= 720;
 if (!reduced) root.classList.add('cuts');
+
+await yieldTask(); // let the browser paint the preloader before any of our setup runs
 
 /* ---------------------------------------------------------------- quality tier */
 let tier = detectTier();
@@ -37,20 +42,25 @@ const applyTierClass = () => {
   root.classList.add(`tier-${tier}`);
 };
 applyTierClass();
+await yieldTask();
 
 /* ---------------------------------------------------------------- static setup */
 document.querySelectorAll('[data-price]').forEach((el) => (el.textContent = PRICE));
 document.getElementById('year').textContent = String(new Date().getFullYear());
-const noise = makeNoise();
-document.querySelector('.grain').style.backgroundImage = `url(${noise})`;
-root.style.setProperty('--noise', `url(${noise})`);
-root.style.setProperty('--grain-bg', `url(${makeGrainBg()})`);
+// grain textures are decoration: generate them once the browser is idle, not on the startup path
+(window.requestIdleCallback || ((f) => setTimeout(f, 200)))(() => {
+  const noise = makeNoise(96);
+  document.querySelector('.grain').style.backgroundImage = `url(${noise})`;
+  root.style.setProperty('--noise', `url(${noise})`);
+  root.style.setProperty('--grain-bg', `url(${makeGrainBg(128)})`);
+});
 buildStyles(document.getElementById('styleList'));
 buildWork(document.getElementById('workTrack'));
 document.querySelectorAll('[data-split]').forEach(splitLines);
 
 const chapters = [...document.querySelectorAll('[data-chapter]')];
 chapters.forEach((c, i) => (c.style.zIndex = String(chapters.length - i + 1)));
+await yieldTask();
 
 /* ---------------------------------------------------------------- modules */
 const snipper = new Snipper();
@@ -59,6 +69,7 @@ const work = new Work(document.getElementById('work'), settings);
 const fade = new Fade(document.getElementById('fade'));
 const scrolly = new Scrolly();
 const pointer = initPointer();
+await yieldTask();
 
 let scissors = null; // Three.js + model are lazy-loaded after the page opens
 const cuts = reduced ? null : new Cuts([...document.querySelectorAll('[data-flap]')], {
@@ -190,8 +201,10 @@ function frame() {
   }
 }
 
+let scissorsRequested = false;
 async function loadScissors() {
-  if (reduced) return;
+  if (reduced || scissorsRequested) return;
+  scissorsRequested = true;
   try {
     const { Scissors3D } = await import('./scissors3d.js');
     const s = new Scissors3D(document.getElementById('scissors3d'), settings);
@@ -220,11 +233,11 @@ const tick = () => {
 };
 gsap.ticker.add(tick);
 
-const timeout = new Promise((r) => setTimeout(r, 12000));
+const timeout = new Promise((r) => setTimeout(r, 8000));
 const loads = Promise.all([
   hero.load((p) => (progress.frames = p)).then(() => (progress.frames = 1)),
   document.fonts.ready.then(() => (progress.fonts = 1)),
-  new Promise((r) => setTimeout(r, 700)),
+  new Promise((r) => setTimeout(r, 500)),
 ]);
 
 Promise.race([loads, timeout]).then(() => {
@@ -237,17 +250,18 @@ Promise.race([loads, timeout]).then(() => {
       pre.remove();
       hero.introLocked = false;
       lenis.start();
-      // heavy 3D only after the opening animation, while the visitor is still in the hero
-      (window.requestIdleCallback || setTimeout)(loadScissors);
+      // background work only after the opening animation: remaining video frames, then the 3D scissors
+      hero.streamRest().then(() => (window.requestIdleCallback || setTimeout)(loadScissors));
+      setTimeout(loadScissors, 9000); // don't let a slow network starve the 3D forever
     },
   })
-    .to(shown, { v: 1, duration: 0.45, ease: 'power2.out', onUpdate: renderCount })
-    .to('.pl-cut', { scaleX: 1, duration: 0.6, ease: 'power3.inOut' })
+    .to(shown, { v: 1, duration: 0.3, ease: 'power2.out', onUpdate: renderCount })
+    .to('.pl-cut', { scaleX: 1, duration: 0.45, ease: 'power3.inOut' })
     .add(() => snipper.snip(1.2))
-    .to('.pl-top', { yPercent: -101, rotate: -1.5, duration: 1.15, ease: 'power4.inOut' }, '+=0.05')
-    .to('.pl-bottom', { yPercent: 101, rotate: 1.5, duration: 1.15, ease: 'power4.inOut' }, '<')
-    .to('.pl-cut', { opacity: 0, duration: 0.25 }, '<')
-    .from('.hero-title .line-in', { yPercent: 115, duration: 1.3, stagger: 0.12, ease: 'power4.out' }, '-=0.55')
+    .to('.pl-top', { yPercent: -101, rotate: -1.5, duration: 0.95, ease: 'power4.inOut' }, '+=0.03')
+    .to('.pl-bottom', { yPercent: 101, rotate: 1.5, duration: 0.95, ease: 'power4.inOut' }, '<')
+    .to('.pl-cut', { opacity: 0, duration: 0.2 }, '<')
+    .from('.hero-title .line-in', { yPercent: 115, duration: 1.15, stagger: 0.1, ease: 'power4.out' }, '-=0.5')
     .from(['.hero-intro .eyebrow', '.hero-sub', '.hero-ctas', '.scroll-hint', '.hero-frame-count'], { y: 26, opacity: 0, duration: 1, stagger: 0.07, ease: 'power3.out' }, '<0.15');
 });
 

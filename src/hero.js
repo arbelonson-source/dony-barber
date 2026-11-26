@@ -53,6 +53,10 @@ export class Hero {
     return this.store.load(onProgress);
   }
 
+  streamRest() {
+    return this.store.streamRest();
+  }
+
   #fallbackTo2D() {
     // WebGL context lost: swap in a fresh canvas and keep playing through the 2D path
     this.store.dispose(); // releases GPU frames through the sink while it still exists
@@ -75,7 +79,7 @@ export class Hero {
       const old = this.store;
       this.store = this.#makeStore(settings);
       old.dispose();
-      this.store.load();
+      this.store.load().then(() => this.store.streamRest());
       this.measure();
     }
     this.store.window = settings.window;

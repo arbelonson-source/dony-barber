@@ -32,40 +32,52 @@ export class FrameStore {
     this.indices = idx;
   }
 
-  /** Fetch blobs; resolves when the critical subset is in (first frame + every ~10th). */
+  /**
+   * Phase 1: fetch only the critical subset (opening frames + a coarse skeleton) with full bandwidth.
+   * Resolves when those are in. Call streamRest() afterwards for everything else.
+   */
   load(onProgress) {
     const order = [];
     const seen = new Set();
     const add = (i) => { if (!seen.has(i)) { seen.add(i); order.push(i); } };
     const ix = this.indices;
-    add(ix[0]);
     const spread = (k) => { for (let j = 0; j < ix.length; j += k) add(ix[j]); };
-    spread(Math.max(1, Math.round(10 / this.step)));
+    for (let j = 0; j < Math.min(3, ix.length); j++) add(ix[j]);
+    spread(Math.max(1, Math.round(30 / this.step)));
     const critical = order.length;
+    spread(Math.max(1, Math.round(10 / this.step)));
     spread(Math.max(1, Math.round(4 / this.step)));
     spread(2);
     spread(1);
-    let next = 0;
+    this.restOrder = order.slice(critical);
     let done = 0;
-    let resolveCritical;
-    const criticalDone = new Promise((r) => (resolveCritical = r));
+    return this.#fetchAll(order.slice(0, critical), 6, () => onProgress?.(++done / critical));
+  }
+
+  /** Phase 2: stream the remaining frames in the background (lower concurrency, low priority). */
+  streamRest() {
+    if (!this.restOrder || this.streaming) return Promise.resolve();
+    this.streaming = true;
+    return this.#fetchAll(this.restOrder, 3, null, 'low');
+  }
+
+  #fetchAll(list, workers, onEach, priority = 'high') {
+    let next = 0;
     const worker = async () => {
-      while (next < order.length) {
-        const i = order[next++];
+      while (next < list.length) {
+        const i = list[next++];
+        if (this.blobs.has(i)) continue;
         try {
-          const res = await fetch(this.src(i));
+          const res = await fetch(this.src(i), { priority });
           if (res.ok) {
             this.blobs.set(i, await res.blob());
             this.#schedule();
           }
         } catch (e) { /* skip missing frame */ }
-        done++;
-        if (done <= critical) onProgress?.(done / critical);
-        if (done === critical) resolveCritical();
+        onEach?.();
       }
     };
-    for (let k = 0; k < 6; k++) worker();
-    return criticalDone;
+    return Promise.all(Array.from({ length: Math.min(workers, list.length) }, worker));
   }
 
   /** Tell the store where the playhead is (continuous frame position). */

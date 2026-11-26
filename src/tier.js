@@ -8,6 +8,12 @@ const RANK = { low: 0, mid: 1, high: 2 };
 let softGL;
 export function softwareGL() {
   if (softGL !== undefined) return softGL;
+  // probing needs a throwaway WebGL context (~tens of ms on weak phones): remember the answer
+  const KEY = 'dony.softgl';
+  try {
+    const cached = localStorage.getItem(KEY);
+    if (cached === '0' || cached === '1') return (softGL = cached === '1');
+  } catch (e) { /* storage blocked */ }
   softGL = false;
   try {
     const c = document.createElement('canvas');
@@ -18,6 +24,7 @@ export function softwareGL() {
     softGL = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i.test(r);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
   } catch (e) { /* assume hardware */ }
+  try { localStorage.setItem(KEY, softGL ? '1' : '0'); } catch (e) { /* storage blocked */ }
   return softGL;
 }
 
