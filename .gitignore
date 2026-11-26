@@ -1,0 +1,5 @@
+node_modules
+dist
+blender/frames_raw
+*.zip
+.DS_Store

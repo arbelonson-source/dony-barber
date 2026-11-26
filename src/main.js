@@ -1,0 +1,207 @@
+import '@fontsource/karantina/400.css';
+import '@fontsource/karantina/700.css';
+import '@fontsource/rubik/400.css';
+import '@fontsource/rubik/500.css';
+import '@fontsource/rubik/600.css';
+import '@fontsource/rubik/700.css';
+import '@fontsource/unifrakturmaguntia/400.css';
+import './style.css';
+
+import gsap from 'gsap';
+import Lenis from 'lenis';
+import { Hero } from './hero.js';
+import { Cuts } from './cuts.js';
+import { Scissors3D } from './scissors3d.js';
+import { Snipper } from './sound.js';
+import { PRICE } from './content.js';
+import { buildStyles, buildWork, initPointer, makeNoise, Work, Fade, Scrolly } from './ui.js';
+
+const root = document.documentElement;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isMobile = () => window.innerWidth <= 720;
+if (!reduced) root.classList.add('cuts');
+
+/* ---------------------------------------------------------------- static setup */
+document.querySelectorAll('[data-price]').forEach((el) => (el.textContent = PRICE));
+document.getElementById('year').textContent = String(new Date().getFullYear());
+const noise = makeNoise();
+document.querySelector('.grain').style.backgroundImage = `url(${noise})`;
+root.style.setProperty('--noise', `url(${noise})`);
+buildStyles(document.getElementById('styleList'));
+buildWork(document.getElementById('workTrack'));
+
+const chapters = [...document.querySelectorAll('[data-chapter]')];
+chapters.forEach((c, i) => (c.style.zIndex = String(chapters.length - i + 1)));
+
+/* ---------------------------------------------------------------- modules */
+const snipper = new Snipper();
+const hero = new Hero(document.getElementById('hero'), { onSnip: () => snipper.snip(1.25) });
+const work = new Work(document.getElementById('work'));
+const fade = new Fade(document.getElementById('fade'));
+const scrolly = new Scrolly();
+const pointer = initPointer();
+
+let scissors = null;
+if (!reduced) {
+  try {
+    scissors = new Scissors3D(document.getElementById('scissors3d'));
+  } catch (e) {
+    console.warn('WebGL unavailable — running without the 3D scissors', e);
+  }
+}
+const cuts = reduced ? null : new Cuts([...document.querySelectorAll('[data-flap]')], {
+  onSnip: (dir) => {
+    scissors?.burst(isMobile() ? 8 : 14, dir);
+    snipper.snip(0.85);
+  },
+});
+
+/* ---------------------------------------------------------------- smooth scroll */
+const lenis = new Lenis({ lerp: 0.095, smoothWheel: !reduced, wheelMultiplier: 0.9 });
+lenis.stop();
+gsap.ticker.add((t) => lenis.raf(t * 1000));
+gsap.ticker.lagSmoothing(0);
+
+document.querySelectorAll('a[href^="#"]').forEach((a) => {
+  a.addEventListener('click', (e) => {
+    const id = a.getAttribute('href');
+    const target = id === '#top' ? 0 : document.querySelector(id);
+    if (target === null) return;
+    e.preventDefault();
+    lenis.scrollTo(target, { duration: 2.4, easing: (t) => 1 - Math.pow(1 - t, 4) });
+  });
+});
+
+const soundBtn = document.getElementById('soundToggle');
+soundBtn.addEventListener('click', () => {
+  const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+  soundBtn.setAttribute('aria-pressed', String(on));
+  snipper.enable(on);
+  if (on) snipper.snip(1);
+});
+
+if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  addEventListener('pointermove', (e) => hero.setPointer(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5), { passive: true });
+}
+
+/* ---------------------------------------------------------------- layout */
+let vw = innerWidth;
+let vh = innerHeight;
+let docH = 1;
+const nav = document.getElementById('nav');
+const pole = document.getElementById('poleProgress');
+let navZones = [];
+
+function measure() {
+  vw = innerWidth;
+  vh = innerHeight;
+  work.measure(vw, vh);
+  hero.measure();
+  fade.measure();
+  scrolly.measure();
+  cuts?.measure();
+  scissors?.resize();
+  docH = document.documentElement.scrollHeight;
+  navZones = chapters.map((c) => ({ top: c.offsetTop, bottom: c.offsetTop + c.offsetHeight, light: c.classList.contains('chapter--paper') }));
+}
+let resizeT;
+addEventListener('resize', () => {
+  clearTimeout(resizeT);
+  resizeT = setTimeout(measure, 120);
+});
+new ResizeObserver(() => {
+  if (Math.abs(document.documentElement.scrollHeight - docH) > 2) measure();
+}).observe(document.body);
+
+/* ---------------------------------------------------------------- frame loop */
+let lastY = scrollY;
+let vel = 0;
+let lastT = performance.now();
+let lightNav = null;
+
+function frame() {
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastT) / 1000) || 0.016;
+  lastT = now;
+  const y = window.scrollY;
+  vel += ((y - lastY) / dt - vel) * Math.min(1, dt * 10);
+  lastY = y;
+
+  hero.update(y, vh);
+  work.update(y, vw, vh, vel, dt);
+  fade.update(y, vh);
+  scrolly.update(y, vh);
+  pointer.update(dt);
+
+  if (cuts) {
+    const pose = cuts.update({ scrollY: y, vw, vh, time: now / 1000, velocity: vel, mobile: isMobile() });
+    const mid = y + vh * 0.56;
+    pose.light = !!navZones.find((z) => mid >= z.top && mid < z.bottom)?.light;
+    scissors?.update(pose, dt);
+  }
+
+  pole.style.transform = `scaleX(${Math.min(1, y / Math.max(1, docH - vh))})`;
+  // nav colour follows the paper under it (a falling flap counts as the section it belongs to)
+  const probe = y + 36;
+  const zone = navZones.find((z) => probe >= z.top && probe < z.bottom);
+  const light = !!zone?.light;
+  if (light !== lightNav) {
+    nav.classList.toggle('is-light', light);
+    lightNav = light;
+  }
+}
+
+/* ---------------------------------------------------------------- preloader */
+const pre = document.getElementById('preloader');
+const counters = pre.querySelectorAll('[data-count]');
+const bars = pre.querySelectorAll('[data-bar]');
+const shown = { v: 0 };
+const progress = { frames: 0, model: scissors ? 0 : 1, fonts: 0 };
+const total = () => progress.frames * 0.72 + progress.model * 0.18 + progress.fonts * 0.1;
+const renderCount = () => {
+  const v = Math.round(shown.v * 100);
+  counters.forEach((c) => (c.textContent = String(v).padStart(2, '0')));
+  bars.forEach((b) => (b.style.transform = `scaleX(${shown.v})`));
+};
+const tick = () => {
+  shown.v += (total() - shown.v) * 0.12;
+  renderCount();
+};
+gsap.ticker.add(tick);
+
+const timeout = new Promise((r) => setTimeout(r, 15000));
+const loads = Promise.all([
+  hero.load((p) => (progress.frames = p)).then(() => (progress.frames = 1)),
+  scissors?.load('models/scissors.glb').then(() => (progress.model = 1)).catch((e) => {
+    console.warn('scissors model failed', e);
+    progress.model = 1;
+    scissors = null;
+  }),
+  document.fonts.ready.then(() => (progress.fonts = 1)),
+  new Promise((r) => setTimeout(r, 900)),
+]);
+
+Promise.race([loads, timeout]).then(() => {
+  measure();
+  gsap.ticker.add(frame);
+  gsap.ticker.remove(tick);
+  hero.introLocked = true;
+  gsap.timeline({
+    onComplete: () => {
+      pre.remove();
+      hero.introLocked = false;
+      lenis.start();
+    },
+  })
+    .to(shown, { v: 1, duration: 0.45, ease: 'power2.out', onUpdate: renderCount })
+    .to('.pl-cut', { scaleX: 1, duration: 0.6, ease: 'power3.inOut' })
+    .add(() => snipper.snip(1.2))
+    .to('.pl-top', { yPercent: -101, rotate: -1.5, duration: 1.15, ease: 'power4.inOut' }, '+=0.05')
+    .to('.pl-bottom', { yPercent: 101, rotate: 1.5, duration: 1.15, ease: 'power4.inOut' }, '<')
+    .to('.pl-cut', { opacity: 0, duration: 0.25 }, '<')
+    .from('.hero-title .line-in', { yPercent: 115, duration: 1.3, stagger: 0.12, ease: 'power4.out' }, '-=0.55')
+    .from(['.hero-intro .eyebrow', '.hero-sub', '.hero-ctas', '.scroll-hint', '.hero-frame-count'], { y: 26, opacity: 0, duration: 1, stagger: 0.07, ease: 'power3.out' }, '<0.15');
+});
+
+// Debug/QA hook: lets automated checks jump the page without smooth scrolling.
+window.__dony = { lenis, measure, get navZones() { return navZones; }, get scissors() { return scissors; } };

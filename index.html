@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Dony Barber | דוני ברבר — ספר בתל אביב / גבול רמת גן</title>
+  <meta name="description" content="פיידים נקיים, מאלטים חדים, מוד קאט ותלתלים — Dony Barber, ספר על הגבול של תל אביב ורמת גן. לקביעת תור שלחו הודעה בפרטי באינסטגרם." />
+  <meta name="theme-color" content="#0b0b0c" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="he_IL" />
+  <meta property="og:title" content="Dony Barber 💈 כל חתך הוא חתימה" />
+  <meta property="og:description" content="פיידים, מאלטים ותלתלים בתל אביב / גבול רמת גן. לקביעת תור — בפרטי." />
+  <meta property="og:image" content="og.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="favicon-64.png" type="image/png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+</head>
+<body>
+  <!-- ============ PRELOADER: the page opens with a cut ============ -->
+  <div class="preloader" id="preloader" aria-hidden="true">
+    <div class="pl-half pl-top"><div class="pl-face">
+      <div class="pl-mark">DB</div>
+      <div class="pl-name">— Dony Barber —</div>
+      <div class="pl-count"><span data-count>00</span>%</div>
+      <div class="pl-pole"><span data-bar></span></div>
+    </div></div>
+    <div class="pl-half pl-bottom"><div class="pl-face">
+      <div class="pl-mark">DB</div>
+      <div class="pl-name">— Dony Barber —</div>
+      <div class="pl-count"><span data-count>00</span>%</div>
+      <div class="pl-pole"><span data-bar></span></div>
+    </div></div>
+    <div class="pl-cut"></div>
+  </div>
+
+  <!-- ============ NAV ============ -->
+  <header class="nav" id="nav">
+    <a class="nav-logo" href="#top" aria-label="Dony Barber — לראש העמוד">
+      <span class="nav-mark">DB</span>
+      <span class="nav-name">Dony Barber</span>
+    </a>
+    <nav class="nav-links" aria-label="ניווט ראשי">
+      <a href="#styles">התפריט</a>
+      <a href="#work">עבודות</a>
+      <a href="#fade">הפייד</a>
+      <a href="#how">איך קובעים</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="sound-toggle" id="soundToggle" type="button" aria-pressed="false" aria-label="הפעלת צלילי מספריים">
+        <span class="sound-bars"><i></i><i></i><i></i><i></i></span>
+        <span class="sound-label">צליל</span>
+      </button>
+      <a class="btn btn-book" href="https://ig.me/m/dan_barbershop_23" target="_blank" rel="noopener">קבעו תור</a>
+    </div>
+    <div class="pole-progress" aria-hidden="true"><span id="poleProgress"></span></div>
+  </header>
+
+  <canvas id="scissors3d" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="cursor" id="cursor" aria-hidden="true"><div class="cursor-dot"></div><div class="cursor-ring"></div></div>
+  <div class="hover-preview" id="hoverPreview" aria-hidden="true"><img alt="" /></div>
+
+  <main id="top">
+    <!-- ============ 00 HERO — scroll-scrubbed Blender render ============ -->
+    <section class="chapter chapter--ink hero" id="hero" data-chapter>
+      <div class="hero-sticky">
+        <div class="hero-bgword hero-bgword--a" aria-hidden="true">DONY</div>
+        <div class="hero-bgword hero-bgword--b" aria-hidden="true">BARBER</div>
+        <canvas class="hero-canvas" id="heroCanvas" aria-hidden="true"></canvas>
+        <div class="hero-vignette" aria-hidden="true"></div>
+
+        <div class="hero-intro" data-beat="intro">
+          <p class="eyebrow"><span class="dot"></span>Dony Barber 💈 תל אביב / גבול רמת גן</p>
+          <h1 class="hero-title">
+            <span class="line"><span class="line-in">כל חתך</span></span>
+            <span class="line"><span class="line-in">הוא <em>חתימה.</em></span></span>
+          </h1>
+          <p class="hero-sub">פיידים נקיים, מאלטים חדים ותלתלים שמקבלים כבוד. תספורת שמדברת בשבילך.</p>
+          <div class="hero-ctas">
+            <a class="btn btn-primary" href="https://ig.me/m/dan_barbershop_23" target="_blank" rel="noopener">לקביעת תור בפרטי <span class="arr">←</span></a>
+            <span class="price-pill">תספורת · <b data-price>20₪</b></span>
+          </div>
+        </div>
+
+        <div class="hero-words" data-beat="words" aria-hidden="true">
+          <span class="hw">מילימטר</span>
+          <span class="hw">אחרי</span>
+          <span class="hw hw--accent">מילימטר.</span>
+        </div>
+        <p class="hero-aside" data-beat="aside" aria-hidden="true">יד יציבה.<br />עין חדה.<br />אפס קיצורי דרך.</p>
+
+        <div class="hero-chik" data-beat="chik" aria-hidden="true">
+          <span class="chik-half chik-top">צ'יק.</span>
+          <span class="chik-half chik-bot">צ'יק.</span>
+          <span class="chik-line"></span>
+        </div>
+
+        <div class="hero-outro" data-beat="outro">
+          <p class="hero-outro-title">כל שערה — <em>במקום.</em></p>
+          <p class="hero-outro-sub">וזה רק החתך הראשון ↓</p>
+        </div>
+
+        <div class="scroll-hint" data-beat="hint" aria-hidden="true">
+          <span class="scroll-hint-icon">✂</span>
+          <span class="scroll-hint-line"></span>
+          <span>גללו כדי לחתוך</span>
+        </div>
+        <div class="hero-frame-count" aria-hidden="true"><span id="frameNo">001</span> / 150</div>
+      </div>
+
+      <div class="flap" data-flap data-dir="rtl" aria-hidden="true">
+        <div class="flap-label"><span class="flap-num">01</span><span class="flap-title">הגישה</span></div>
+      </div>
+    </section>
+
+    <!-- ============ 01 APPROACH ============ -->
+    <section class="chapter chapter--paper approach" id="approach" data-chapter>
+      <div class="wrap">
+        <p class="eyebrow eyebrow--dark" data-reveal>01 — הגישה</p>
+        <p class="statement" data-words>אצלי אין תספורת מהמדף. כל ראש מקבל את הזמן שלו, את הקו שלו ואת הפייד שלו — עד שמה שרואים במראה זה בדיוק מה שדמיינת.</p>
+
+        <div class="approach-grid">
+          <figure class="taped taped--a" data-parallax="-0.08">
+            <img src="img/cuts/mod-cut.webp" alt="מוד קאט על שיער מתולתל — עבודה של Dony Barber" loading="lazy" width="840" height="1050" />
+            <figcaption>מוד קאט ✂</figcaption>
+          </figure>
+          <figure class="taped taped--b" data-parallax="0.06">
+            <img src="img/cuts/curly-mullet.webp" alt="מאלט מתולתל עם טייפר נמוך — עבודה של Dony Barber" loading="lazy" width="840" height="1051" />
+            <figcaption>מאלט מתולתל</figcaption>
+          </figure>
+
+          <ul class="facts">
+            <li class="fact">
+              <span class="fact-k">📍 איפה</span>
+              <span class="fact-v">תל אביב / גבול רמת גן</span>
+            </li>
+            <li class="fact">
+              <span class="fact-k">💬 תורים</span>
+              <span class="fact-v">בהודעה פרטית באינסטגרם</span>
+            </li>
+            <li class="fact">
+              <span class="fact-k">₪ מחיר</span>
+              <span class="fact-v"><b data-price>20₪</b> לתספורת</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="flap" data-flap data-dir="ltr" aria-hidden="true">
+        <div class="flap-label"><span class="flap-num">02</span><span class="flap-title">התפריט</span></div>
+      </div>
+    </section>
+
+    <!-- ============ 02 STYLES ============ -->
+    <section class="chapter chapter--ink styles" id="styles" data-chapter>
+      <div class="wrap">
+        <header class="sec-head" data-reveal>
+          <p class="eyebrow">02 — התפריט</p>
+          <h2 class="sec-title">בוחרים סטייל.<br /><span class="muted">אני דואג לשאר.</span></h2>
+        </header>
+        <ol class="style-list" id="styleList"></ol>
+      </div>
+
+      <div class="flap" data-flap data-dir="rtl" aria-hidden="true">
+        <div class="flap-label"><span class="flap-num">03</span><span class="flap-title">העבודות</span></div>
+      </div>
+    </section>
+
+    <!-- ============ 03 WORK — horizontal gallery ============ -->
+    <section class="chapter chapter--blue work" id="work" data-chapter>
+      <div class="work-sticky">
+        <div class="work-bgword" aria-hidden="true">THE WORK</div>
+        <header class="work-head">
+          <p class="eyebrow">03 — העבודות</p>
+          <h2 class="sec-title">תוצאות,<br />לא הבטחות.</h2>
+          <p class="work-sub">ישר מהכיסא. גללו ↓</p>
+        </header>
+        <p class="work-count" aria-hidden="true"><span id="workIdx">01</span> / <span id="workTotal">14</span></p>
+        <div class="work-track" id="workTrack"></div>
+        <div class="work-progress" aria-hidden="true"><span id="workBar"></span></div>
+      </div>
+
+      <div class="flap" data-flap data-dir="ltr" aria-hidden="true">
+        <div class="flap-label"><span class="flap-num">04</span><span class="flap-title">הפייד</span></div>
+      </div>
+    </section>
+
+    <!-- ============ 04 FADE ============ -->
+    <section class="chapter chapter--ink fade" id="fade" data-chapter>
+      <div class="fade-sticky">
+        <div class="wrap fade-grid">
+          <div class="fade-copy" data-reveal>
+            <p class="eyebrow">04 — הפייד</p>
+            <h2 class="sec-title fade-title">
+              <span class="fade-l1">פייד טוב לא נראה<br />כמו מדרגות.</span>
+              <span class="fade-l2">הוא נראה כמו <em>צל.</em></span>
+            </h2>
+            <p class="fade-p">מעבר רך מעור חשוף ועד אורך מלא, בלי קווים ובלי כתמים. זה ההבדל בין תספורת לבין סטייל.</p>
+            <ul class="chips" aria-label="סוגי פייד">
+              <li>לואו</li><li>מיד</li><li>היי</li><li>ברסט</li><li>דרופ</li><li>טייפר</li>
+            </ul>
+          </div>
+
+          <div class="fade-visual" aria-hidden="true">
+            <div class="fade-col" id="fadeCol">
+              <div class="fade-steps"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div class="fade-smooth"></div>
+              <div class="fade-blade"><span></span></div>
+            </div>
+            <ol class="fade-guards">
+              <li>3</li><li>2</li><li>1½</li><li>1</li><li>½</li><li>0</li>
+            </ol>
+            <div class="fade-status"><span class="fs-a">מדרגות</span><span class="fs-arrow">←</span><span class="fs-b">צל</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flap" data-flap data-dir="rtl" aria-hidden="true">
+        <div class="flap-label"><span class="flap-num">05</span><span class="flap-title">קובעים תור</span></div>
+      </div>
+    </section>
+
+    <!-- ============ 05 HOW ============ -->
+    <section class="chapter chapter--paper how" id="how" data-chapter>
+      <div class="wrap">
+        <header class="sec-head" data-reveal>
+          <p class="eyebrow eyebrow--dark">05 — קובעים תור</p>
+          <h2 class="sec-title">שלושה צעדים<br />לכיסא.</h2>
+        </header>
+
+        <div class="how-grid">
+          <ol class="steps">
+            <li class="step" data-reveal>
+              <span class="step-n">01</span>
+              <div><h3>שולחים הודעה</h3><p>כותבים לי בפרטי באינסטגרם — ככה קובעים תורים.</p></div>
+            </li>
+            <li class="step" data-reveal>
+              <span class="step-n">02</span>
+              <div><h3>סוגרים שעה</h3><p>מתאמים יחד יום ושעה שנוחים לך.</p></div>
+            </li>
+            <li class="step" data-reveal>
+              <span class="step-n">03</span>
+              <div><h3>יוצאים טריים</h3><p>מתיישבים, נרגעים, ויוצאים עם הסטייל שרצית.</p></div>
+            </li>
+          </ol>
+
+          <div class="ticket" data-reveal>
+            <div class="ticket-main">
+              <p class="ticket-head">כרטיס לכיסא 💈</p>
+              <dl>
+                <div><dt>תספורת</dt><dd class="ticket-price" data-price>20₪</dd></div>
+                <div><dt>איפה</dt><dd>תל אביב / גבול רמת גן</dd></div>
+                <div><dt>תורים</dt><dd>בהודעה פרטית</dd></div>
+              </dl>
+              <div class="ticket-barcode" aria-hidden="true"></div>
+              <p class="ticket-handle"><bdi dir="ltr">@dan_barbershop_23</bdi></p>
+            </div>
+            <div class="ticket-stub">
+              <span>תור</span><b>1</b><span>אחד</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flap" data-flap data-dir="ltr" aria-hidden="true">
+        <div class="flap-label"><span class="flap-num">06</span><span class="flap-title">הבא בתור</span></div>
+      </div>
+    </section>
+
+    <!-- ============ 06 BOOK ============ -->
+    <section class="chapter chapter--red book" id="book" data-chapter>
+      <div class="book-marquee book-marquee--a" aria-hidden="true"><div class="mq"><span>DONY BARBER ✂ BURST FADE ✂ MULLET ✂ MOD CUT ✂ LOW TAPER ✂ CURLS ✂ </span><span>DONY BARBER ✂ BURST FADE ✂ MULLET ✂ MOD CUT ✂ LOW TAPER ✂ CURLS ✂ </span></div></div>
+      <div class="wrap book-inner">
+        <p class="eyebrow eyebrow--light">06 — הבא בתור</p>
+        <h2 class="book-title"><span class="line"><span class="line-in">הבא</span></span><span class="line"><span class="line-in">בתור?</span></span></h2>
+        <p class="book-p">📍 תל אביב / גבול רמת גן — מחכים לכם 💈💫</p>
+        <div class="book-ctas">
+          <a class="btn btn-ink btn-xl" href="https://ig.me/m/dan_barbershop_23" target="_blank" rel="noopener" data-magnetic>שלחו הודעה באינסטגרם <span class="arr">←</span></a>
+          <a class="btn btn-ghost" href="https://www.instagram.com/dan_barbershop_23/" target="_blank" rel="noopener"><bdi dir="ltr">@dan_barbershop_23</bdi></a>
+        </div>
+      </div>
+      <div class="book-marquee book-marquee--b" aria-hidden="true"><div class="mq"><span>פייד ✂ מאלט ✂ מוד קאט ✂ תלתלים ✂ קווים ✂ טייפר ✂ </span><span>פייד ✂ מאלט ✂ מוד קאט ✂ תלתלים ✂ קווים ✂ טייפר ✂ </span></div></div>
+    </section>
+
+    <footer class="chapter chapter--ink footer" data-chapter>
+      <div class="footer-word" aria-hidden="true">Dony Barber</div>
+      <div class="wrap footer-row">
+        <p>לקביעת תורים לפנות בפרטי · <a href="https://www.instagram.com/dan_barbershop_23/" target="_blank" rel="noopener"><bdi dir="ltr">@dan_barbershop_23</bdi></a></p>
+        <p>© <span id="year">2026</span> Dony Barber 💈💫</p>
+        <a href="#top" class="to-top">חזרה למעלה ↑</a>
+      </div>
+    </footer>
+  </main>
+
+  <noscript><style>.preloader,.flap{display:none!important}</style></noscript>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
