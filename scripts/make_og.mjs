@@ -11,8 +11,8 @@ const html = `<html dir="rtl"><head><style>
 @font-face{font-family:K;src:url(data:font/woff2;base64,${fk})}
 @font-face{font-family:R;src:url(data:font/woff2;base64,${fr})}
 @font-face{font-family:U;src:url(data:font/woff2;base64,${fu})}
-body{margin:0;width:1200px;height:630px;background:#0b0b0c;color:#f5f1e8;overflow:hidden;position:relative;font-family:R}
-.bg{position:absolute;left:-40px;top:-10px;width:720px;height:720px;background:url(data:image/webp;base64,${img}) center/contain no-repeat}
+body{margin:0;width:1200px;height:630px;overflow:hidden;background:#0b0b0c;color:#f5f1e8;overflow:hidden;position:relative;font-family:R}
+.bg{position:absolute;left:0;top:-30px;width:680px;height:680px;background:url(data:image/webp;base64,${img}) center/contain no-repeat}
 .t{position:absolute;right:64px;top:120px;font-family:K;font-size:150px;line-height:.82}
 .t em{font-style:normal;color:#e3262c}
 .s{position:absolute;right:66px;bottom:84px;font-size:26px;opacity:.85}
