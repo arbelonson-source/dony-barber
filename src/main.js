@@ -11,15 +11,32 @@ import gsap from 'gsap';
 import Lenis from 'lenis';
 import { Hero } from './hero.js';
 import { Cuts } from './cuts.js';
-import { Scissors3D } from './scissors3d.js';
 import { Snipper } from './sound.js';
 import { PRICE } from './content.js';
-import { buildStyles, buildWork, initPointer, makeNoise, Work, Fade, Scrolly } from './ui.js';
+import { detectTier, TIER_SETTINGS, Governor, softwareGL, lower as lowerTier } from './tier.js';
+import { css } from './css.js';
+import { buildStyles, buildWork, initPointer, makeNoise, makeGrainBg, Work, Fade, Scrolly, splitLines } from './ui.js';
 
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const finePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
 const isMobile = () => window.innerWidth <= 720;
 if (!reduced) root.classList.add('cuts');
+
+/* ---------------------------------------------------------------- quality tier */
+let tier = detectTier();
+let settings = TIER_SETTINGS[tier];
+// CPU-emulated WebGL (no/blocklisted GPU): keep the 3D canvas tiny — no flying hair, which needs full screen
+const SOFT_GL = softwareGL();
+const tierSettings = (t) => (SOFT_GL ? { ...TIER_SETTINGS[t], hair: 0, glDpr: 1 } : TIER_SETTINGS[t]);
+settings = tierSettings(tier);
+const fsOverride = +new URLSearchParams(location.search).get('fs');
+if (fsOverride === 640 || fsOverride === 1080) settings = { ...settings, frameSize: fsOverride }; // QA override
+const applyTierClass = () => {
+  root.classList.remove('tier-high', 'tier-mid', 'tier-low');
+  root.classList.add(`tier-${tier}`);
+};
+applyTierClass();
 
 /* ---------------------------------------------------------------- static setup */
 document.querySelectorAll('[data-price]').forEach((el) => (el.textContent = PRICE));
@@ -27,33 +44,44 @@ document.getElementById('year').textContent = String(new Date().getFullYear());
 const noise = makeNoise();
 document.querySelector('.grain').style.backgroundImage = `url(${noise})`;
 root.style.setProperty('--noise', `url(${noise})`);
+root.style.setProperty('--grain-bg', `url(${makeGrainBg()})`);
 buildStyles(document.getElementById('styleList'));
 buildWork(document.getElementById('workTrack'));
+document.querySelectorAll('[data-split]').forEach(splitLines);
 
 const chapters = [...document.querySelectorAll('[data-chapter]')];
 chapters.forEach((c, i) => (c.style.zIndex = String(chapters.length - i + 1)));
 
 /* ---------------------------------------------------------------- modules */
 const snipper = new Snipper();
-const hero = new Hero(document.getElementById('hero'), { onSnip: () => snipper.snip(1.25) });
-const work = new Work(document.getElementById('work'));
+const hero = new Hero(document.getElementById('hero'), settings, { onSnip: () => snipper.snip(1.25) });
+const work = new Work(document.getElementById('work'), settings);
 const fade = new Fade(document.getElementById('fade'));
 const scrolly = new Scrolly();
 const pointer = initPointer();
 
-let scissors = null;
-if (!reduced) {
-  try {
-    scissors = new Scissors3D(document.getElementById('scissors3d'));
-  } catch (e) {
-    console.warn('WebGL unavailable — running without the 3D scissors', e);
-  }
-}
+let scissors = null; // Three.js + model are lazy-loaded after the page opens
 const cuts = reduced ? null : new Cuts([...document.querySelectorAll('[data-flap]')], {
+  settings,
   onSnip: (dir) => {
-    scissors?.burst(isMobile() ? 8 : 14, dir);
+    scissors?.burst(isMobile() ? Math.ceil(settings.hair * 0.6) : settings.hair, dir);
     snipper.snip(0.85);
   },
+  onCut: (dir) => {
+    scissors?.burst(settings.hair * 2, dir);
+    snipper.snip(1.15);
+  },
+});
+
+const governor = new Governor(tier, (next) => {
+  tier = next;
+  settings = tierSettings(tier);
+  applyTierClass();
+  hero.applySettings(settings);
+  work.setSettings(settings);
+  cuts?.setSettings(settings);
+  scissors?.setSettings(settings);
+  console.info(`[dony] quality → ${tier}`);
 });
 
 /* ---------------------------------------------------------------- smooth scroll */
@@ -80,7 +108,7 @@ soundBtn.addEventListener('click', () => {
   if (on) snipper.snip(1);
 });
 
-if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+if (finePointer) {
   addEventListener('pointermove', (e) => hero.setPointer(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5), { passive: true });
 }
 
@@ -105,9 +133,17 @@ function measure() {
   navZones = chapters.map((c) => ({ top: c.offsetTop, bottom: c.offsetTop + c.offsetHeight, light: c.classList.contains('chapter--paper') }));
 }
 let resizeT;
+let lastW = innerWidth;
+let lastH = innerHeight;
 addEventListener('resize', () => {
+  // mobile URL bars change the height while scrolling; re-measuring then would jolt the page
+  const dw = Math.abs(innerWidth - lastW);
+  const dh = Math.abs(innerHeight - lastH);
+  if (!finePointer && dw === 0 && dh < 160) return;
+  lastW = innerWidth;
+  lastH = innerHeight;
   clearTimeout(resizeT);
-  resizeT = setTimeout(measure, 120);
+  resizeT = setTimeout(measure, 150);
 });
 new ResizeObserver(() => {
   if (Math.abs(document.documentElement.scrollHeight - docH) > 2) measure();
@@ -121,13 +157,16 @@ let lightNav = null;
 
 function frame() {
   const now = performance.now();
-  const dt = Math.min(0.05, (now - lastT) / 1000) || 0.016;
+  const rawDt = (now - lastT) / 1000;
+  const dt = Math.min(0.05, rawDt) || 0.016;
   lastT = now;
   const y = window.scrollY;
   vel += ((y - lastY) / dt - vel) * Math.min(1, dt * 10);
+  const moving = y !== lastY || Math.abs(vel) > 20;
   lastY = y;
+  governor.sample(Math.min(rawDt, 0.2), moving);
 
-  hero.update(y, vh);
+  hero.update(y, vh, dt, vel);
   work.update(y, vw, vh, vel, dt);
   fade.update(y, vh);
   scrolly.update(y, vh);
@@ -140,8 +179,8 @@ function frame() {
     scissors?.update(pose, dt);
   }
 
-  pole.style.transform = `scaleX(${Math.min(1, y / Math.max(1, docH - vh))})`;
-  // nav colour follows the paper under it (a falling flap counts as the section it belongs to)
+  css(pole, 'transform', `scaleX(${Math.min(1, y / Math.max(1, docH - vh)).toFixed(4)})`);
+  // nav colour follows the paper under it
   const probe = y + 36;
   const zone = navZones.find((z) => probe >= z.top && probe < z.bottom);
   const light = !!zone?.light;
@@ -151,13 +190,25 @@ function frame() {
   }
 }
 
+async function loadScissors() {
+  if (reduced) return;
+  try {
+    const { Scissors3D } = await import('./scissors3d.js');
+    const s = new Scissors3D(document.getElementById('scissors3d'), settings);
+    await s.load('models/scissors.glb');
+    scissors = s;
+  } catch (e) {
+    console.warn('3D scissors unavailable — the cuts still work without them', e);
+  }
+}
+
 /* ---------------------------------------------------------------- preloader */
 const pre = document.getElementById('preloader');
 const counters = pre.querySelectorAll('[data-count]');
 const bars = pre.querySelectorAll('[data-bar]');
 const shown = { v: 0 };
-const progress = { frames: 0, model: scissors ? 0 : 1, fonts: 0 };
-const total = () => progress.frames * 0.72 + progress.model * 0.18 + progress.fonts * 0.1;
+const progress = { frames: 0, fonts: 0 };
+const total = () => progress.frames * 0.85 + progress.fonts * 0.15;
 const renderCount = () => {
   const v = Math.round(shown.v * 100);
   counters.forEach((c) => (c.textContent = String(v).padStart(2, '0')));
@@ -169,16 +220,11 @@ const tick = () => {
 };
 gsap.ticker.add(tick);
 
-const timeout = new Promise((r) => setTimeout(r, 15000));
+const timeout = new Promise((r) => setTimeout(r, 12000));
 const loads = Promise.all([
   hero.load((p) => (progress.frames = p)).then(() => (progress.frames = 1)),
-  scissors?.load('models/scissors.glb').then(() => (progress.model = 1)).catch((e) => {
-    console.warn('scissors model failed', e);
-    progress.model = 1;
-    scissors = null;
-  }),
   document.fonts.ready.then(() => (progress.fonts = 1)),
-  new Promise((r) => setTimeout(r, 900)),
+  new Promise((r) => setTimeout(r, 700)),
 ]);
 
 Promise.race([loads, timeout]).then(() => {
@@ -191,6 +237,8 @@ Promise.race([loads, timeout]).then(() => {
       pre.remove();
       hero.introLocked = false;
       lenis.start();
+      // heavy 3D only after the opening animation, while the visitor is still in the hero
+      (window.requestIdleCallback || setTimeout)(loadScissors);
     },
   })
     .to(shown, { v: 1, duration: 0.45, ease: 'power2.out', onUpdate: renderCount })
@@ -204,4 +252,4 @@ Promise.race([loads, timeout]).then(() => {
 });
 
 // Debug/QA hook: lets automated checks jump the page without smooth scrolling.
-window.__dony = { lenis, measure, get navZones() { return navZones; }, get scissors() { return scissors; } };
+window.__dony = { lenis, measure, downgrade: () => governor.tier !== 'low' && (governor.tier = lowerTier(governor.tier), governor.onDowngrade(governor.tier)), get navZones() { return navZones; }, get scissors() { return scissors; }, get tier() { return tier; } };

@@ -18,6 +18,25 @@ Scroll-driven advertising site for **@dan_barbershop_23** (Tel Aviv / Ramat Gan 
 
 Extras: Lenis smooth scrolling, custom cursor, magnetic CTA, film grain, barber-pole scroll progress bar, optional synthesized snip sounds (off by default, `צליל` button), `prefers-reduced-motion` support (no flaps / 3D, plain page), no-JS fallback.
 
+## Performance on weaker devices
+
+The page picks a quality tier at load (`src/tier.js`) from device memory, CPU cores, screen size, data-saver / slow network, and whether WebGL is software-emulated. A **governor** watches real frame times while scrolling and steps quality down live (high → mid → low) if a device struggles.
+
+| | high (desktop GPU) | mid (phones, ≤4 cores/GB) | low (weak / no GPU / data saver) |
+|---|---|---|---|
+| Scroll-video frames | 1080 px, WebGL presenter | 640 px, 2D canvas | 640 px, every 2nd frame + blending |
+| 3D scissors | physical chrome, AA, 1.5× res | standard chrome, 1.25× | 1×, no flying hair on software GL |
+| Grain | animated overlay | baked into section paint | baked |
+| Extras | depth parallax, paper shadows, RGB split | parallax | static depth words |
+
+Key techniques:
+- **Scroll video:** frames are kept as compressed blobs; only a window around the playhead is decoded (`createImageBitmap`, off the main thread) and released behind it, so memory stays bounded. Neighbouring frames are blended for smooth sub-frame scrubbing. On high tier each frame is uploaded to the GPU once and drawn as a quad (`src/herogl.js`).
+- **Cuts:** pure transforms — each paper piece is an overflow window sliding one way while its content slides the other; no `clip-path`/`filter` animation, nothing repaints.
+- **3D scissors:** lazy-loaded after the intro (Three.js is a separate chunk), staged init in idle time, shaders precompiled, render-on-demand, and the canvas is only as big as needed (a small box around the scissors; full-screen only while hair is falling; `display:none` when hidden).
+- Inline style writes are cached (`src/css.js`); off-screen sections do no work.
+
+QA overrides: `?q=low|mid|high`, `?fs=640|1080`, `?gl=0|1`. Benchmarks: `scripts/perf.mjs` (CPU-throttled wheel-scroll frame stats), `scripts/trace.mjs`.
+
 ## Run / build / deploy
 
 ```bash

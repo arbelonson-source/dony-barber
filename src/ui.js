@@ -1,5 +1,6 @@
 import gsap from 'gsap';
 import { STYLES, WORK, BOOK_URL } from './content.js';
+import { css } from './css.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => {
@@ -45,10 +46,32 @@ export function buildWork(track) {
   document.getElementById('workTotal').textContent = String(WORK.length + 1).padStart(2, '0');
 }
 
+/** "line one<br>line two" -> masked lines that slide up in sequence when revealed */
+export function splitLines(el) {
+  const parts = el.innerHTML.split(/<br\s*\/?>/i);
+  el.innerHTML = parts.map((p, i) => `<span class="line"><span class="line-in" style="--i:${i}">${p.trim()}</span></span>`).join('');
+  el.classList.add('split');
+}
+
 export function splitWords(el) {
   const words = el.textContent.trim().split(/\s+/);
   el.innerHTML = words.map((w) => `<span class="w">${w}</span>`).join(' ');
   return [...el.querySelectorAll('.w')];
+}
+
+/** Faint transparent grain tile, painted into section backgrounds (zero per-frame cost). */
+export function makeGrainBg(size = 160) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  const d = x.createImageData(size, size);
+  for (let i = 0; i < d.data.length; i += 4) {
+    const v = Math.random() < 0.5 ? 0 : 255;
+    d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
+    d.data[i + 3] = Math.random() * 16;
+  }
+  x.putImageData(d, 0, 0);
+  return c.toDataURL('image/png');
 }
 
 export function makeNoise(size = 140) {
@@ -118,7 +141,8 @@ export function initPointer() {
 
 /* ------------------------------------------------------------------ horizontal work gallery */
 export class Work {
-  constructor(section) {
+  constructor(section, settings) {
+    this.settings = settings;
     this.section = section;
     this.track = section.querySelector('#workTrack');
     this.bg = section.querySelector('.work-bgword');
@@ -130,8 +154,14 @@ export class Work {
     this.skew = 0;
   }
 
+  setSettings(settings) {
+    this.settings = settings;
+    if (!settings.parallax) this.imgs?.forEach((img) => img && css(img, 'transform', 'scale(1.06)'));
+  }
+
   measure(vw, vh) {
     this.track.style.transform = 'none';
+    if (this.track.__css) this.track.__css.transform = 'none';
     this.trackW = this.track.scrollWidth;
     this.travel = Math.max(0, this.trackW - vw);
     this.section.style.height = `${this.travel + vh * 1.15}px`;
@@ -145,14 +175,17 @@ export class Work {
   }
 
   update(y, vw, vh, vel, dt) {
+    if (y < this.top - vh * 1.2 || y > this.top + this.height + vh * 0.2) return; // off-screen: no work
     const p = clamp((y - this.top) / (this.height - vh));
     const tx = p * this.travel;
     const k = 1 - Math.exp(-dt * 6);
     this.skew += (clamp(vel * 0.0012, -5, 5) - this.skew) * k;
-    this.track.style.transform = `translate3d(${tx}px, 0, 0) skewX(${this.skew.toFixed(2)}deg)`;
-    this.bg.style.transform = `translate3d(${p * 35}vw, -50%, 0)`;
-    this.bar.style.transform = `scaleX(${p})`;
-    this.head.style.opacity = 1 - smooth(0.03, 0.12, p);
+    if (Math.abs(this.skew) < 0.01) this.skew = 0;
+    css(this.track, 'transform', `translate3d(${tx.toFixed(1)}px,0,0) skewX(${this.skew.toFixed(2)}deg)`);
+    css(this.bg, 'transform', `translate3d(${(p * 35).toFixed(2)}vw,-50%,0)`);
+    css(this.bar, 'transform', `scaleX(${p.toFixed(4)})`);
+    css(this.head, 'opacity', (1 - smooth(0.03, 0.12, p)).toFixed(3));
+    const parallax = this.settings.parallax;
     let best = 0;
     let bestD = Infinity;
     this.centers.forEach((c, i) => {
@@ -160,7 +193,7 @@ export class Work {
       const d = Math.abs(x - vw * 0.5);
       if (d < bestD) { bestD = d; best = i; }
       const img = this.imgs[i];
-      if (img && x > -vw * 0.5 && x < vw * 1.5) img.style.transform = `translate3d(${((x - vw / 2) / vw) * -9}%, 0, 0) scale(1.14)`;
+      if (parallax && img && x > -vw * 0.5 && x < vw * 1.5) css(img, 'transform', `translate3d(${(((x - vw / 2) / vw) * -9).toFixed(2)}%,0,0) scale(1.14)`);
     });
     if (best !== this.active) {
       this.cards[this.active]?.classList.remove('is-active');
@@ -178,20 +211,24 @@ export class Fade {
     this.smoothEl = section.querySelector('.fade-smooth');
     this.blade = section.querySelector('.fade-blade');
     this.guards = [...section.querySelectorAll('.fade-guards li')];
+    this.smoothIn = this.smoothEl.querySelector('i');
   }
 
   measure() {
     this.top = this.section.offsetTop;
     this.height = this.section.offsetHeight;
+    this.colH = this.section.querySelector('.fade-col').clientHeight;
   }
 
   update(y, vh) {
+    if (y < this.top - vh * 1.2 || y > this.top + this.height + vh * 0.2) return;
     const p = clamp((y - this.top) / (this.height - vh));
     const b = smooth(0.08, 0.82, p); // clipper pass from top to bottom
-    this.blade.style.top = `${b * 100}%`;
-    this.blade.style.opacity = b > 0 && b < 1 ? 1 : 0;
-    this.smoothEl.style.opacity = 1;
-    this.smoothEl.style.clipPath = `inset(0 0 ${(1 - b) * 100}% 0)`;
+    // transform-only: blade slides, the smooth gradient is revealed by a scaled mask layer
+    css(this.blade, 'transform', `translate3d(0,${(b * this.colH).toFixed(1)}px,0)`);
+    css(this.blade, 'opacity', b > 0 && b < 1 ? '1' : '0');
+    css(this.smoothEl, 'transform', `scaleY(${b.toFixed(4)})`);
+    css(this.smoothIn, 'transform', `scaleY(${b > 0.001 ? (1 / b).toFixed(4) : '1000'})`);
     const band = Math.min(5, Math.floor(b * 6));
     this.guards.forEach((g, i) => g.classList.toggle('is-on', b > 0 && b < 1 ? i === band : false));
     this.section.classList.toggle('is-smooth', b >= 0.98);
@@ -206,7 +243,7 @@ export class Scrolly {
     const io = new IntersectionObserver((entries) => {
       for (const en of entries) if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); }
     }, { rootMargin: '0px 0px -12% 0px' });
-    document.querySelectorAll('[data-reveal], .style-row').forEach((el) => io.observe(el));
+    document.querySelectorAll('[data-reveal], .style-row, [data-split]').forEach((el) => io.observe(el));
     const book = document.querySelector('.book-title');
     gsap.set(book.querySelectorAll('.line-in'), { yPercent: 105 });
     const io2 = new IntersectionObserver(([en]) => {

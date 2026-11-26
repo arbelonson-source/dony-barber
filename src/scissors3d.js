@@ -5,11 +5,17 @@ const MODEL_LEN = 3.45; // tang-to-tip length of the Blender model, in model uni
 const CUT_OFFSET = 0.42; // where the blades meet (cut point), ahead of the pivot
 const TMP = new THREE.Vector3();
 
-/** Real-time chrome scissors that live in a fixed full-screen canvas above the page. */
+/**
+ * Real-time chrome scissors drawn in a fixed canvas above the page.
+ * The canvas is only as big as it needs to be: full-screen while cutting (or while hair falls),
+ * a small box hugging the scissors while they rest at the screen edge, and display:none when
+ * hidden — weak GPUs never composite a big transparent layer they don't need.
+ */
 export class Scissors3D {
-  constructor(canvas) {
+  constructor(canvas, settings) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+    this.settings = settings;
+    this.renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: settings.glDpr >= 1.5, powerPreference: 'high-performance', stencil: false });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -18,7 +24,6 @@ export class Scissors3D {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
     this.camera.position.set(0, 0, 14);
-    this.scene.environment = this.#makeEnvironment();
 
     this.root = new THREE.Group();
     this.heading = new THREE.Group();
@@ -32,10 +37,29 @@ export class Scissors3D {
     this.pose = null; // smoothed pose
     this.ready = false;
     this.wasVisible = false;
+    this.lastSig = '';
+    this.lost = false;
+    this.mode = 'none';
+    canvas.style.display = 'none';
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; canvas.style.display = 'none'; });
     this.resize();
   }
 
+  setSettings(settings) {
+    this.settings = settings;
+    this.resize();
+    this.lastSig = '';
+  }
+
+  /**
+   * Staged, non-blocking init: every heavy step yields to idle time so it never lands on a scroll
+   * frame, and shaders are compiled up front so the scissors' first appearance costs nothing.
+   */
   async load(url) {
+    const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 500 }) : setTimeout(r, 30)));
+    await idle();
+    this.scene.environment = this.#makeEnvironment();
+    await idle();
     const gltf = await new GLTFLoader().loadAsync(url);
     const byName = (n) => gltf.scene.getObjectByName(n);
     this.pieceA = byName('PieceA');
@@ -47,31 +71,81 @@ export class Scissors3D {
       o.traverse((m) => {
         if (!m.isMesh) return;
         const gold = o === screw;
-        m.material = new THREE.MeshPhysicalMaterial({
-          color: gold ? 0xffc46b : 0xf2f3f6,
-          metalness: 1,
-          roughness: gold ? 0.2 : 0.11,
-          clearcoat: gold ? 0 : 0.6,
-          clearcoatRoughness: 0.08,
-          envMapIntensity: gold ? 1.2 : 1.35,
-        });
+        const base = { color: gold ? 0xffc46b : 0xf2f3f6, metalness: 1, roughness: gold ? 0.2 : 0.11, envMapIntensity: gold ? 1.2 : 1.35 };
+        // clearcoat (physical) only where the GPU can afford the heavier shader
+        m.material = this.settings.physical
+          ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: gold ? 0 : 0.6, clearcoatRoughness: 0.08 })
+          : new THREE.MeshStandardMaterial(base);
       });
       this.rollGroup.add(o);
     }
+    await idle();
+    this.root.visible = true;
+    if (this.renderer.extensions.has('KHR_parallel_shader_compile')) {
+      await this.renderer.compileAsync(this.scene, this.camera); // links in parallel, off the frame
+    } else {
+      this.renderer.compile(this.scene, this.camera); // still inside an idle slot
+    }
+    await idle();
+    // warm-up draw (uploads buffers/textures) while the canvas is still hidden
+    this.renderer.setSize(8, 8, false);
+    this.renderer.render(this.scene, this.camera);
+    this.root.visible = false;
+    this.mode = 'none';
     this.ready = true;
   }
 
-  resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+  resize(w = window.innerWidth, h = window.innerHeight) {
     this.vw = w;
     this.vh = h;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 800 ? 2 : 1.75));
-    this.renderer.setSize(w, h, false);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.settings.glDpr));
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const visH = 2 * this.camera.position.z * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     this.wpp = visH / h; // world units per CSS pixel on the z=0 plane
+    const m = this.mode;
+    this.mode = 'none';
+    if (m === 'full') this.#setMode('full');
+    this.lastSig = '';
+  }
+
+  #setMode(mode, box) {
+    const c = this.canvas;
+    if (mode === 'hidden') {
+      if (this.mode !== 'hidden') c.style.display = 'none';
+      this.mode = 'hidden';
+      return false;
+    }
+    if (this.mode === 'hidden' || this.mode === 'none') c.style.display = 'block';
+    if (mode === 'full') {
+      if (this.mode !== 'full') {
+        this.renderer.setSize(this.vw, this.vh, false);
+        c.style.width = `${this.vw}px`;
+        c.style.height = `${this.vh}px`;
+        c.style.transform = 'none';
+        this.camera.clearViewOffset();
+        this.mode = 'full';
+        return true;
+      }
+      return false;
+    }
+    // box: render only the sub-frustum around the scissors
+    let changed = false;
+    if (this.mode !== 'box' || this.boxS !== box.s) {
+      this.renderer.setSize(box.s, box.s, false);
+      c.style.width = c.style.height = `${box.s}px`;
+      this.boxS = box.s;
+      this.mode = 'box';
+      changed = true;
+    }
+    if (changed || box.x !== this.boxX || box.y !== this.boxY) {
+      this.camera.setViewOffset(this.vw, this.vh, box.x, box.y, box.s, box.s);
+      c.style.transform = `translate3d(${box.x}px,${box.y}px,0)`;
+      this.boxX = box.x;
+      this.boxY = box.y;
+      changed = true;
+    }
+    return changed;
   }
 
   screenToWorld(x, y, out = new THREE.Vector3()) {
@@ -105,7 +179,7 @@ export class Scissors3D {
       this.root.scale.setScalar(s);
       this.heading.rotation.z = p.heading;
       this.rollGroup.rotation.x = p.roll;
-      this.rollGroup.rotation.y = Math.sin(performance.now() * 0.0007) * 0.12;
+      this.rollGroup.rotation.y = this.settings.bob ? Math.sin(performance.now() * 0.0007) * 0.12 : 0;
       this.pieceA.rotation.z = p.theta;
       this.pieceB.rotation.z = -p.theta;
       this.screenToWorld(p.x, p.y, this.root.position);
@@ -117,13 +191,43 @@ export class Scissors3D {
     this.root.visible = !!target.visible;
     this.wasVisible = this.root.visible;
 
-    const ex = target.light ? 1.25 : 1.0;
-    this.renderer.toneMappingExposure += (ex - this.renderer.toneMappingExposure) * Math.min(1, dt * 4);
+    const ex = target.light ? 1.08 : 1.0;
+    const r = this.renderer;
+    r.toneMappingExposure += (ex - r.toneMappingExposure) * Math.min(1, dt * 4);
+    if (Math.abs(ex - r.toneMappingExposure) < 0.002) r.toneMappingExposure = ex;
     this.hair.update(dt, this.wpp, this.vh);
-    if (this.root.visible || this.hair.alive > 0 || this.needsClear) {
-      this.renderer.render(this.scene, this.camera);
-      this.needsClear = this.root.visible || this.hair.alive > 0;
+    if (this.lost) return;
+
+    // canvas footprint
+    const pz = this.pose;
+    let layoutChanged = false;
+    if (!this.root.visible && this.hair.alive === 0) {
+      layoutChanged = this.#setMode('hidden');
+      this.lastSig = 'hidden';
+      return;
     }
+    if (this.hair.alive > 0) {
+      layoutChanged = this.#setMode('full'); // clippings can fly anywhere
+    } else {
+      // a box hugging the scissors (centred on the pivot, not the cut point); size quantised so the
+      // drawing buffer is only reallocated when the scissors change size class
+      const len = Math.max(pz.lengthPx, target.lengthPx || 0);
+      const sz = Math.ceil((len * 1.45) / 48) * 48;
+      const offPx = ((pz.offset ?? CUT_OFFSET) * pz.lengthPx) / MODEL_LEN;
+      const cx = pz.x - Math.cos(pz.heading) * offPx;
+      const cy = pz.y + Math.sin(pz.heading) * offPx;
+      layoutChanged = this.#setMode('box', { s: sz, x: Math.round(cx - sz / 2), y: Math.round(cy - sz / 2) });
+    }
+
+    // render on demand: skip the GPU entirely when nothing on screen changed
+    const sig = this.root.visible && pz
+      ? `${pz.x.toFixed(1)}|${pz.y.toFixed(1)}|${pz.heading.toFixed(3)}|${pz.roll.toFixed(3)}|${pz.theta.toFixed(3)}|${pz.lengthPx.toFixed(1)}|${this.rollGroup.rotation.y.toFixed(3)}|${r.toneMappingExposure.toFixed(3)}`
+      : 'hidden';
+    const changed = layoutChanged || sig !== this.lastSig || this.hair.alive > 0 || this.hair.wasAlive;
+    this.hair.wasAlive = this.hair.alive > 0;
+    if (!changed) return;
+    this.lastSig = sig;
+    r.render(this.scene, this.camera);
   }
 
   /** world position of the current cut point */
@@ -133,7 +237,7 @@ export class Scissors3D {
   }
 
   burst(count = 12, dir = 1) {
-    if (!this.pose || !this.root.visible) return;
+    if (!this.pose || !this.root.visible || count <= 0) return;
     this.cutPointWorld(TMP);
     this.hair.spawn(TMP, count, this.scaleFor(this.pose.lengthPx), dir);
   }
@@ -152,7 +256,12 @@ export class Scissors3D {
       env.add(m);
     };
     // Big soft key in front + barber-pole red / blue wings: the mirror-flat blades sweep across them.
-    panel(11, 8, 0xffffff, 2.3, [0, 2.2, 9]);
+    // product-studio key: a broad steel-grey fill with two narrow hot strips in front of it. The flat
+    // blades read as grey metal; as they tilt with each snip, perspective drags a crisp streak along them.
+    panel(14, 9, 0xd5d9e2, 0.55, [0, 5.4, 9.2]);
+    panel(14, 1.0, 0xffffff, 3.8, [0, 5.6, 5.8]); // ~44°: crossed on each closing snip -> glint
+    panel(14, 0.7, 0xffffff, 2.8, [0, 1.5, 8.2]);
+    panel(14, 4, 0xfff6ea, 0.4, [0, -1.6, 9.5]);
     panel(6, 11, 0xff1418, 3.4, [-8.5, 0.5, 5]);
     panel(6, 11, 0x2350ff, 3.6, [8.5, 0.5, 5]);
     panel(16, 4, 0xffffff, 2.8, [0, 9.5, 2]); // top softbox
@@ -160,7 +269,7 @@ export class Scissors3D {
     panel(3, 10, 0xff1418, 2.0, [-9, 0, -4]);
     panel(3, 10, 0x2350ff, 2.4, [9, 0, -4]);
     panel(10, 6, 0xffffff, 1.2, [0, 0, -10]);
-    const rt = pmrem.fromScene(env, 0.035);
+    const rt = pmrem.fromScene(env, 0.035, 0.1, 100, { size: 128 });
     pmrem.dispose();
     return rt.texture;
   }
